@@ -1,0 +1,9 @@
+name = "astro-editable-blog"
+compatibility_date = "2026-02-14"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "astro-editable-blog"
+database_id = "a6b0451f-77ac-46bb-8743-983deb1fc6be"
+

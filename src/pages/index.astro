@@ -1,0 +1,89 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import defaultPosts from "../data/default-posts.json";
+
+const serialized = JSON.stringify(defaultPosts);
+---
+<BaseLayout title="博客留言板 | 首页" description="一个支持 D1 留言的 Astro 留言板">
+  <section class="panel-card">
+    <div class="panel-header">
+      <div>
+        <span class="badge">博客留言</span>
+        <h1 class="panel-title">你好。今天想留什么博客留言？</h1>
+        <p class="panel-subtitle">在这里写下你的想法，所有留言都会在右侧同步展示。</p>
+      </div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <a class="button secondary" href="/editor">进入留言编辑</a>
+        <a class="button" href="/post?id=welcome">查看精选留言</a>
+      </div>
+    </div>
+
+    <div class="message-box">
+      <textarea class="message-input" placeholder="写下你的留言…" readonly></textarea>
+      <div class="message-tools">
+        <div class="chip-list">
+          <span class="chip">新增留言</span>
+          <span class="chip">公开讨论</span>
+          <span class="chip">反馈建议</span>
+          <span class="chip">今日话题</span>
+        </div>
+        <span class="meta">提示：请前往编辑页发布留言</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel-card">
+    <div class="panel-header">
+      <div>
+        <span class="badge">最新留言</span>
+        <h2 style="margin: 8px 0 0;">留言板</h2>
+      </div>
+      <div class="meta">
+        <span>共 <span id="post-count">0</span> 条</span>
+      </div>
+    </div>
+    <div id="post-grid" class="grid"></div>
+  </section>
+
+  <script is:inline>
+    const defaultPosts = {serialized};
+
+    const fetchPosts = async () => {
+      try {
+        const response = await fetch("/api/posts");
+        if (!response.ok) throw new Error("请求失败");
+        const data = await response.json();
+        return Array.isArray(data) && data.length ? data : defaultPosts;
+      } catch {
+        return defaultPosts;
+      }
+    };
+
+    const renderPosts = (posts) => {
+      const grid = document.getElementById("post-grid");
+      const countEl = document.getElementById("post-count");
+      if (!grid || !countEl) return;
+      grid.innerHTML = "";
+      countEl.textContent = String(posts.length);
+      posts.forEach((post) => {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="meta">
+            <span>${post.date}</span>
+            ${post.tags.map((tag) => `<span class="badge">${tag}</span>`).join("")}
+          </div>
+          <h3>${post.title}</h3>
+          <p>${post.summary}</p>
+          <a class="button ghost" href="/post?id=${post.id}">查看留言</a>
+        `;
+        grid.appendChild(card);
+      });
+    };
+
+    fetchPosts().then(renderPosts);
+  </script>
+</BaseLayout>
+
+
+

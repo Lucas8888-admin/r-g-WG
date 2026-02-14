@@ -1,0 +1,53 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import defaultPosts from "../data/default-posts.json";
+
+const serialized = JSON.stringify(defaultPosts);
+---
+<BaseLayout title="博客留言板 | 留言详情" description="博客留言详情">
+  <section class="panel-card">
+    <div class="panel-header">
+      <div>
+        <span class="badge">留言详情</span>
+        <h1 class="panel-title" id="post-title">留言标题</h1>
+        <p class="panel-subtitle" id="post-summary">留言摘要</p>
+        <div class="meta" id="post-meta"></div>
+      </div>
+      <a class="button secondary" href="/">返回留言板</a>
+    </div>
+    <div class="message-box">
+      <article id="post-content" class="article-content"></article>
+    </div>
+  </section>
+
+  <script is:inline>
+    const defaultPosts = {serialized};
+
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("id") || "welcome";
+
+    const fetchPost = async () => {
+      try {
+        const response = await fetch(`/api/posts/${id}`);
+        if (!response.ok) throw new Error("请求失败");
+        return await response.json();
+      } catch {
+        return defaultPosts.find((item) => item.id === id) || defaultPosts[0];
+      }
+    };
+
+    fetchPost().then((post) => {
+      document.getElementById("post-title").textContent = post.title;
+      document.getElementById("post-summary").textContent = post.summary;
+      const meta = document.getElementById("post-meta");
+      meta.innerHTML = `
+        <span>${post.date}</span>
+        ${post.tags.map((tag) => `<span class="badge">${tag}</span>`).join("")}
+      `;
+      document.getElementById("post-content").textContent = post.content;
+    });
+  </script>
+</BaseLayout>
+
+
+

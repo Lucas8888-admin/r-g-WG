@@ -1,0 +1,250 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import defaultPosts from "../data/default-posts.json";
+
+const serialized = JSON.stringify(defaultPosts);
+---
+<BaseLayout title="博客留言板 | 编辑器" description="在浏览器中创建和编辑留言">
+  <section class="panel-card">
+    <div class="panel-header">
+      <div>
+        <span class="badge">留言编辑</span>
+        <h1 class="panel-title">写下你的博客留言</h1>
+        <p class="panel-subtitle">保存后会同步到留言板，可随时编辑或删除。</p>
+      </div>
+      <div id="status" class="status" data-type="info">准备就绪</div>
+    </div>
+
+    <div class="message-box">
+      <textarea class="message-input" placeholder="写下你的留言内容..." readonly></textarea>
+      <div class="message-tools">
+        <div class="chip-list">
+          <span class="chip">留言标签</span>
+          <span class="chip">公开发布</span>
+          <span class="chip">草稿保存</span>
+        </div>
+        <span class="meta">提示：请使用下方表单发布</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="editor-layout">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 style="margin: 0 0 4px;">发布留言</h2>
+          <span class="help-text">填写标题、摘要和正文，发布到留言板。</span>
+        </div>
+      </div>
+
+      <form id="post-form">
+        <div class="form-group">
+          <label for="title">标题</label>
+          <input id="title" name="title" required />
+        </div>
+        <div class="form-group">
+          <label for="summary">摘要</label>
+          <input id="summary" name="summary" required />
+        </div>
+        <div class="form-group">
+          <label for="tags">标签（用逗号分隔）</label>
+          <input id="tags" name="tags" placeholder="留言, 分享" />
+        </div>
+        <div class="form-group">
+          <label for="date">日期</label>
+          <input id="date" name="date" type="date" />
+          <span class="help-text">不填则默认今天日期。</span>
+        </div>
+        <div class="form-group">
+          <label for="content">正文</label>
+          <textarea id="content" name="content" required></textarea>
+        </div>
+        <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+          <button class="button" type="submit">发布留言</button>
+          <button class="button secondary" type="button" id="reset-btn">新建留言</button>
+        </div>
+      </form>
+    </div>
+
+    <aside class="panel">
+      <div class="meta" style="margin-bottom: 12px;">
+        <span class="badge">留言管理</span>
+        <span>点击留言可以加载编辑</span>
+      </div>
+      <div id="post-list" class="list"></div>
+    </aside>
+  </section>
+
+  <script is:inline>
+    const defaultPosts = {serialized};
+    const form = document.getElementById("post-form");
+    const list = document.getElementById("post-list");
+    const resetBtn = document.getElementById("reset-btn");
+    const status = document.getElementById("status");
+    const submitBtn = form.querySelector("button[type='submit']");
+
+    const emptyPost = {
+      id: "",
+      title: "",
+      summary: "",
+      content: "",
+      tags: [],
+      date: new Date().toISOString().slice(0, 10),
+    };
+
+    let currentPosts = [];
+
+    const setStatus = (message, type = "info") => {
+      if (!status) return;
+      status.textContent = message;
+      status.dataset.type = type;
+    };
+
+    const setLoading = (loading) => {
+      if (!submitBtn) return;
+      submitBtn.disabled = loading;
+      submitBtn.textContent = loading ? "发布中..." : "发布留言";
+    };
+
+    const fetchPosts = async () => {
+      try {
+        const response = await fetch("/api/posts");
+        if (!response.ok) throw new Error("请求失败");
+        const data = await response.json();
+        return Array.isArray(data) ? data : defaultPosts;
+      } catch {
+        return defaultPosts;
+      }
+    };
+
+    const savePost = async (payload) => {
+      const response = await fetch("/api/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        throw new Error("保存失败");
+      }
+      return await response.json();
+    };
+
+    const deletePost = async (id) => {
+      const response = await fetch(`/api/posts/${id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        throw new Error("删除失败");
+      }
+    };
+
+    const fillForm = (post) => {
+      form.dataset.currentId = post.id || "";
+      form.title.value = post.title || "";
+      form.summary.value = post.summary || "";
+      form.tags.value = (post.tags || []).join(", ");
+      form.date.value = post.date || new Date().toISOString().slice(0, 10);
+      form.content.value = post.content || "";
+    };
+
+    const resetForm = () => {
+      fillForm({ ...emptyPost });
+      setStatus("已创建新留言草稿", "info");
+    };
+
+    const renderList = (posts) => {
+      list.innerHTML = "";
+      posts.forEach((post) => {
+        const item = document.createElement("div");
+        item.className = "list-item";
+        item.innerHTML = `
+          <strong>${post.title}</strong>
+          <span class="meta">${post.date}</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="button" data-action="edit" data-id="${post.id}">编辑</button>
+            <button class="button secondary" data-action="delete" data-id="${post.id}">删除</button>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    };
+
+    const refreshList = async () => {
+      list.innerHTML = "<div class='list-empty'>正在加载留言...</div>";
+      currentPosts = await fetchPosts();
+      if (!currentPosts.length) {
+        list.innerHTML = "<div class='list-empty'>暂无留言，创建第一条吧。</div>";
+        return;
+      }
+      renderList(currentPosts);
+    };
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const id = form.dataset.currentId || `post-${Date.now()}`;
+      const payload = {
+        id,
+        title: form.title.value.trim(),
+        summary: form.summary.value.trim(),
+        content: form.content.value.trim(),
+        tags: form.tags.value
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        date: form.date.value || new Date().toISOString().slice(0, 10),
+      };
+
+      try {
+        setLoading(true);
+        setStatus("正在发布...", "info");
+        const saved = await savePost(payload);
+        fillForm(saved);
+        await refreshList();
+        setStatus("留言已发布", "success");
+      } catch (error) {
+        setStatus("发布失败，请稍后重试", "error");
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      resetForm();
+    });
+
+    list.addEventListener("click", async (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const action = target.dataset.action;
+      const id = target.dataset.id;
+      if (!action || !id) return;
+      const current = currentPosts.find((post) => post.id === id);
+      if (!current) return;
+
+      if (action === "edit") {
+        fillForm(current);
+        setStatus("已加载留言，可继续编辑", "info");
+      }
+
+      if (action === "delete") {
+        const confirmed = confirm("确定要删除这条留言吗？");
+        if (!confirmed) return;
+        try {
+          setStatus("正在删除...", "info");
+          await deletePost(id);
+          await refreshList();
+          resetForm();
+          setStatus("留言已删除", "success");
+        } catch (error) {
+          setStatus("删除失败，请稍后重试", "error");
+        }
+      }
+    });
+
+    resetForm();
+    refreshList();
+  </script>
+</BaseLayout>
+
+
+
